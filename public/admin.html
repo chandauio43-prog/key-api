@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sigma Key Admin</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;background:#111;color:#eee;margin:0;padding:16px}
+  h1{font-size:20px;margin:0 0 12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  input,button,select{padding:8px 10px;border-radius:6px;border:1px solid #333;background:#1c1c1c;color:#eee;font-size:14px}
+  button{background:#2563eb;border-color:#2563eb;cursor:pointer}
+  button.secondary{background:#333;border-color:#444}
+  button.danger{background:#b91c1c;border-color:#b91c1c}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+  th,td{border-bottom:1px solid #2a2a2a;padding:6px;text-align:left;word-break:break-all}
+  .pill{padding:2px 6px;border-radius:4px;font-size:11px}
+  .active{background:#14532d;color:#86efac}
+  .revoked{background:#7f1d1d;color:#fca5a5}
+  .msg{margin:8px 0;font-size:13px;color:#93c5fd}
+</style>
+</head>
+<body>
+<h1>Sigma Key Admin</h1>
+
+<div class="row">
+  <input id="token" type="password" placeholder="ADMIN_TOKEN" style="flex:1;min-width:200px">
+  <button onclick="loadKeys()">Load Keys</button>
+</div>
+
+<div class="row">
+  <input id="prefix" value="SIGMA" placeholder="Prefix" style="width:100px">
+  <input id="expires" value="2099-01-01T00:00:00Z" placeholder="Expires ISO" style="flex:1;min-width:180px">
+  <input id="count" type="number" value="1" min="1" max="50" style="width:70px">
+  <button onclick="genKey()">Generate</button>
+</div>
+
+<div id="msg" class="msg"></div>
+<table id="tbl">
+  <thead><tr><th>Key</th><th>Status</th><th>Expires</th><th>Device</th><th>Created</th><th>Actions</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const $ = s => document.querySelector(s);
+function msg(t){ $('#msg').textContent = t; }
+
+async function api(path, opts={}) {
+  const token = $('#token').value.trim();
+  const headers = Object.assign({'Content-Type':'application/json','X-Admin-Token':token}, opts.headers||{});
+  const r = await fetch(path, {...opts, headers});
+  return r.json();
+}
+
+async function genKey(){
+  const body = {
+    prefix: $('#prefix').value.trim() || 'SIGMA',
+    expires_at: $('#expires').value.trim() || '2099-01-01T00:00:00Z',
+    count: parseInt($('#count').value,10) || 1
+  };
+  const res = await api('/api/generate-key', {method:'POST', body: JSON.stringify(body)});
+  if (res.error) return msg('Error: '+res.error);
+  msg('Generated ' + res.generated.length + ' key(s): ' + res.generated.map(g=>g.key).join(', '));
+  loadKeys();
+}
+
+async function loadKeys(){
+  const res = await api('/api/keys');
+  if (res.error) return msg('Error: '+res.error);
+  const tb = $('#tbl tbody'); tb.innerHTML='';
+  (res.keys||[]).sort((a,b)=> (b.created_at||'').localeCompare(a.created_at||'')).forEach(k=>{
+    const tr = document.createElement('tr');
+    const status = k.revoked ? 'revoked' : 'active';
+    tr.innerHTML = `
+      <td>${k.key}</td>
+      <td><span class="pill ${status}">${status}</span></td>
+      <td>${k.expires_at||''}</td>
+      <td>${k.android_id||''}</td>
+      <td>${k.created_at||''}</td>
+      <td>
+        <button class="secondary" onclick="toggle('${k.key}',${k.revoked?0:1})">${k.revoked?'Unrevoke':'Revoke'}</button>
+        <button class="danger" onclick="del('${k.key}')">Del</button>
+      </td>`;
+    tb.appendChild(tr);
+  });
+  msg('Loaded '+(res.keys||[]).length+' keys');
+}
+
+async function toggle(key, revoke){
+  const action = revoke ? 'revoke' : 'unrevoke';
+  await api('/api/keys', {method:'POST', body: JSON.stringify({action, key})});
+  loadKeys();
+}
+async function del(key){
+  if (!confirm('Delete '+key+'?')) return;
+  await api('/api/keys', {method:'POST', body: JSON.stringify({action:'delete', key})});
+  loadKeys();
+}
+</script>
+</body>
+</html>

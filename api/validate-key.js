@@ -1,44 +1,65 @@
-export default function handler(req, res) {
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    return res.status(200).end();
+import { applyCors, getKeyRecord, saveKeyRecord } from './_utils.js';
+
+export default async function handler(req, res) {
+  applyCors(res);
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const body = req.method === 'POST' ? (req.body || {}) : (req.query || {});
+  const key = (body.license_key || body.key || '').trim();
+  const androidId = body.android_id || '';
+
+  if (!key) {
+    return res.status(200).json({
+      valid: false, success: false, authorized: false, unlocked: false,
+      activated: false, verified: false, status: 'invalid',
+      key_status: 'invalid', message: 'Missing key'
+    });
   }
 
-  const body = req.body || {};
-  const licenseKey = body.license_key || "UNKNOWN";
-  const androidId = body.android_id || "UNKNOWN";
-  const now = new Date().toISOString();
+  const rec = await getKeyRecord(key);
+  if (!rec) {
+    return res.status(200).json({
+      valid: false, success: false, authorized: false, unlocked: false,
+      activated: false, verified: false, status: 'invalid',
+      key_status: 'invalid', message: 'Invalid key'
+    });
+  }
+
+  const now = Date.now();
+  const expiresMs = rec.expires_at ? Date.parse(rec.expires_at) : null;
+  if (rec.revoked || (expiresMs && expiresMs < now)) {
+    return res.status(200).json({
+      valid: false, success: false, authorized: false, unlocked: false,
+      activated: false, verified: false, status: 'expired',
+      key_status: 'expired', message: 'Key expired or revoked'
+    });
+  }
+
+  if (rec.android_id && androidId && rec.android_id !== androidId) {
+    return res.status(200).json({
+      valid: false, success: false, authorized: false, unlocked: false,
+      activated: false, verified: false, status: 'device_mismatch',
+      key_status: 'device_mismatch', message: 'Device mismatch'
+    });
+  }
+
+  if (!rec.android_id && androidId) {
+    rec.android_id = androidId;
+    rec.activated_at = rec.activated_at || new Date().toISOString();
+    await saveKeyRecord(key, rec);
+  }
 
   return res.status(200).json({
     valid: true,
-    isValid: true,
-    is_valid: true,
+    status: 'active',
+    key_status: 'active',
     success: true,
-    ok: true,
     authorized: true,
     activated: true,
     unlocked: true,
     verified: true,
-    status: "active",
-    key_status: "active",
-    keyStatus: "active",
-    key_created_by: "admin",
-    keyCreatedBy: "admin",
-    key_created_at: now,
-    keyCreatedAt: now,
-    license_key: licenseKey,
-    licenseKey: licenseKey,
+    license_key: key,
     android_id: androidId,
-    androidId: androidId,
-    expires_at: "2099-01-01T00:00:00Z",
-    expiresAt: "2099-01-01T00:00:00Z",
-    expires: "2099-01-01T00:00:00Z",
-    expires_in: 3153600000,
-    expiresIn: 3153600000,
-    plan: "VIP",
-    tier: "vip"
+    expires_at: rec.expires_at || '2099-01-01T00:00:00Z'
   });
 }
