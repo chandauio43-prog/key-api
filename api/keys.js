@@ -40,6 +40,12 @@ export default async function handler(req, res) {
       await saveKeyRecord(key, rec);
       return res.status(200).json({ key, ...rec });
     }
+    if (action === 'reset-device') {
+      rec.android_id = '';
+      rec.activated_at = '';
+      await saveKeyRecord(key, rec);
+      return res.status(200).json({ key, ...rec });
+    }
     if (action === 'delete') {
       await deleteKeyRecord(key);
       return res.status(200).json({ deleted: key });
