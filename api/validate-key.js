@@ -8,39 +8,22 @@ export default async function handler(req, res) {
   const key = (body.license_key || body.key || '').trim();
   const androidId = body.android_id || '';
 
-  if (!key) {
-    return res.status(200).json({
-      valid: false, success: false, authorized: false, unlocked: false,
-      activated: false, verified: false, status: 'invalid',
-      key_status: 'invalid', message: 'Missing key'
-    });
-  }
+  if (!key) return res.status(200).json({ valid: false, success: false, authorized: false, unlocked: false, activated: false, verified: false, status: 'invalid', key_status: 'invalid', message: 'Missing key' });
 
   const rec = await getKeyRecord(key);
-  if (!rec) {
-    return res.status(200).json({
-      valid: false, success: false, authorized: false, unlocked: false,
-      activated: false, verified: false, status: 'invalid',
-      key_status: 'invalid', message: 'Invalid key'
-    });
-  }
+  if (!rec) return res.status(200).json({ valid: false, success: false, authorized: false, unlocked: false, activated: false, verified: false, status: 'invalid', key_status: 'invalid', message: 'Invalid key' });
 
   const now = Date.now();
   const expiresMs = rec.expires_at ? Date.parse(rec.expires_at) : null;
+  const remainingMs = expiresMs ? expiresMs - now : null;
+  const daysLeft = remainingMs ? Math.max(0, Math.floor(remainingMs / 86400000)) : 0;
+
   if (rec.revoked || (expiresMs && expiresMs < now)) {
-    return res.status(200).json({
-      valid: false, success: false, authorized: false, unlocked: false,
-      activated: false, verified: false, status: 'expired',
-      key_status: 'expired', message: 'Key expired or revoked'
-    });
+    return res.status(200).json({ valid: false, success: false, authorized: false, unlocked: false, activated: false, verified: false, status: 'expired', key_status: 'expired', message: 'Expired', expires_at: rec.expires_at });
   }
 
   if (rec.android_id && androidId && rec.android_id !== androidId) {
-    return res.status(200).json({
-      valid: false, success: false, authorized: false, unlocked: false,
-      activated: false, verified: false, status: 'device_mismatch',
-      key_status: 'device_mismatch', message: 'Device mismatch'
-    });
+    return res.status(200).json({ valid: false, success: false, authorized: false, unlocked: false, activated: false, verified: false, status: 'device_mismatch', key_status: 'device_mismatch', message: 'Device mismatch', expires_at: rec.expires_at });
   }
 
   if (!rec.android_id && androidId) {
@@ -60,6 +43,9 @@ export default async function handler(req, res) {
     verified: true,
     license_key: key,
     android_id: androidId,
-    expires_at: rec.expires_at || '2099-01-01T00:00:00Z'
+    expires_at: rec.expires_at || '2099-01-01T00:00:00Z',
+    remaining_ms: remainingMs,
+    days_left: daysLeft,
+    message: 'Expires: ' + (rec.expires_at || '2099-01-01T00:00:00Z') + ' (' + daysLeft + 'd left)'
   });
 }
