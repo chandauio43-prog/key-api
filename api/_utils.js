@@ -1,4 +1,6 @@
-import { kv } from '@vercel/kv';
+import { neon } from '@neondatabase/serverless';
+
+const sql = neon(process.env.DATABASE_URL);
 
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -26,24 +28,63 @@ export function generateKey(prefix = 'SIGMA') {
   return `${prefix}-${hex.match(/.{1,4}/g).join('-')}`;
 }
 
+let tableReady = false;
+
+async function ensureTable() {
+  if (tableReady) return;
+  await sql`
+    CREATE TABLE IF NOT EXISTS licenses (
+      key TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      android_id TEXT DEFAULT '',
+      revoked BOOLEAN DEFAULT FALSE,
+      activated_at TEXT DEFAULT ''
+    )
+  `;
+  tableReady = true;
+}
+
 export async function getKeyRecord(key) {
-  return await kv.get(`license:${key}`);
+  await ensureTable();
+  const rows = await sql`SELECT * FROM licenses WHERE key = ${key}`;
+  return rows[0] || null;
 }
 
 export async function saveKeyRecord(key, record) {
-  await kv.set(`license:${key}`, record);
+  await ensureTable();
+  await sql`
+    INSERT INTO licenses (key, created_at, expires_at, android_id, revoked, activated_at)
+    VALUES (
+      ${key},
+      ${record.created_at},
+      ${record.expires_at},
+      ${record.android_id || ''},
+      ${Boolean(record.revoked)},
+      ${record.activated_at || ''}
+    )
+    ON CONFLICT (key) DO UPDATE SET
+      expires_at = EXCLUDED.expires_at,
+      android_id = EXCLUDED.android_id,
+      revoked = EXCLUDED.revoked,
+      activated_at = EXCLUDED.activated_at
+  `;
 }
 
 export async function deleteKeyRecord(key) {
-  await kv.del(`license:${key}`);
+  await ensureTable();
+  await sql`DELETE FROM licenses WHERE key = ${key}`;
 }
 
 export async function listKeys() {
-  const keys = await kv.keys('license:*');
-  const out = [];
-  for (const k of keys) {
-    const rec = await kv.get(k);
-    if (rec) out.push({ key: k.replace(/^license:/, ''), ...rec });
-  }
-  return out;
+  await ensureTable();
+  const rows = await sql`SELECT * FROM licenses ORDER BY created_at DESC`;
+  return rows.map(r => ({
+    key: r.key,
+    created_at: r.created_at,
+    expires_at: r.expires_at,
+    android_id: r.android_id || '',
+    revoked: Boolean(r.revoked),
+    activated_at: r.activated_at || ''
+  }));
 }
