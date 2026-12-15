@@ -49,9 +49,11 @@ async function ensureTable() {
       expires_at TEXT NOT NULL,
       android_id TEXT DEFAULT '',
       revoked BOOLEAN DEFAULT FALSE,
-      activated_at TEXT DEFAULT ''
+      activated_at TEXT DEFAULT '',
+      tier TEXT DEFAULT 'free'
     )
   `;
+  await sql`ALTER TABLE licenses ADD COLUMN IF NOT EXISTS tier TEXT DEFAULT 'free'`;
   tableReady = true;
 }
 
@@ -64,20 +66,22 @@ export async function getKeyRecord(key) {
 export async function saveKeyRecord(key, record) {
   await ensureTable();
   await sql`
-    INSERT INTO licenses (key, created_at, expires_at, android_id, revoked, activated_at)
+    INSERT INTO licenses (key, created_at, expires_at, android_id, revoked, activated_at, tier)
     VALUES (
       ${key},
       ${record.created_at},
       ${record.expires_at},
       ${record.android_id || ''},
       ${Boolean(record.revoked)},
-      ${record.activated_at || ''}
+      ${record.activated_at || ''},
+      ${record.tier || 'free'}
     )
     ON CONFLICT (key) DO UPDATE SET
       expires_at = EXCLUDED.expires_at,
       android_id = EXCLUDED.android_id,
       revoked = EXCLUDED.revoked,
-      activated_at = EXCLUDED.activated_at
+      activated_at = EXCLUDED.activated_at,
+      tier = EXCLUDED.tier
   `;
 }
 
@@ -95,6 +99,7 @@ export async function listKeys() {
     expires_at: r.expires_at,
     android_id: r.android_id || '',
     revoked: Boolean(r.revoked),
-    activated_at: r.activated_at || ''
+    activated_at: r.activated_at || '',
+    tier: r.tier || 'free'
   }));
 }

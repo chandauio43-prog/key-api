@@ -10,9 +10,11 @@ export default async function handler(req, res) {
     prefix = 'SIGMA',
     expires_at = '2099-01-01T00:00:00Z',
     android_id = '',
-    count = 1
+    count = 1,
+    tier = 'free'
   } = req.body || {};
 
+  const safeTier = String(tier).toLowerCase() === 'vip' ? 'vip' : 'free';
   const n = Math.min(Math.max(parseInt(count, 10) || 1, 1), 50);
   const created = [];
 
@@ -22,7 +24,8 @@ export default async function handler(req, res) {
       created_at: new Date().toISOString(),
       expires_at,
       android_id,
-      revoked: false
+      revoked: false,
+      tier: safeTier
     };
     await saveKeyRecord(key, record);
     created.push({ key, ...record });

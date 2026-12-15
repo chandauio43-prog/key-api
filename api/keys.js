@@ -14,30 +14,36 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    const { action, key } = req.body || {};
+    const { action, key, tier, expires_at } = req.body || {};
     if (!key) return res.status(400).json({ error: 'Missing key' });
 
+    const rec = await getKeyRecord(key);
+    if (!rec) return res.status(404).json({ error: 'Key not found' });
+
     if (action === 'revoke') {
-      const rec = await getKeyRecord(key);
-      if (!rec) return res.status(404).json({ error: 'Key not found' });
       rec.revoked = true;
       await saveKeyRecord(key, rec);
       return res.status(200).json({ key, ...rec });
     }
-
     if (action === 'unrevoke') {
-      const rec = await getKeyRecord(key);
-      if (!rec) return res.status(404).json({ error: 'Key not found' });
       rec.revoked = false;
       await saveKeyRecord(key, rec);
       return res.status(200).json({ key, ...rec });
     }
-
+    if (action === 'set-tier') {
+      rec.tier = String(tier).toLowerCase() === 'vip' ? 'vip' : 'free';
+      await saveKeyRecord(key, rec);
+      return res.status(200).json({ key, ...rec });
+    }
+    if (action === 'set-expiry') {
+      rec.expires_at = expires_at || '2099-01-01T00:00:00Z';
+      await saveKeyRecord(key, rec);
+      return res.status(200).json({ key, ...rec });
+    }
     if (action === 'delete') {
       await deleteKeyRecord(key);
       return res.status(200).json({ deleted: key });
     }
-
     return res.status(400).json({ error: 'Unknown action' });
   }
 
