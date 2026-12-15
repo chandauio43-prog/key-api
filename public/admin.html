@@ -18,32 +18,53 @@
   .active{background:#14532d;color:#86efac}
   .revoked{background:#7f1d1d;color:#fca5a5}
   .msg{margin:8px 0;font-size:13px;color:#93c5fd}
-  #app{display:none}
+  #panel{display:none}
+  .box{border:1px solid #2a2a2a;border-radius:8px;padding:12px;margin-bottom:16px}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tab{padding:6px 12px;border:1px solid #333;border-radius:6px;cursor:pointer}
+  .tab.active{background:#2563eb;border-color:#2563eb}
 </style>
 </head>
 <body>
 
-<div id="login">
-  <h1>Sigma Admin Login</h1>
-  <div class="row">
-    <input id="user" placeholder="Username" value="admin" style="flex:1">
+<div id="auth">
+  <h1>Sigma Key Admin</h1>
+
+  <div class="tabs">
+    <div class="tab active" id="tabLogin" onclick="switchTab('login')">Username / Password</div>
+    <div class="tab" id="tabToken" onclick="switchTab('token')">ADMIN_TOKEN</div>
   </div>
-  <div class="row">
-    <input id="pass" type="password" placeholder="Password" style="flex:1">
-    <button onclick="login()">Login</button>
+
+  <div id="formLogin" class="box">
+    <div class="row">
+      <input id="user" placeholder="Username" value="admin" style="flex:1">
+    </div>
+    <div class="row">
+      <input id="pass" type="password" placeholder="Password" style="flex:1">
+      <button onclick="login()">Login</button>
+    </div>
   </div>
-  <div id="loginMsg" class="msg"></div>
+
+  <div id="formToken" class="box" style="display:none">
+    <div class="row">
+      <input id="token" type="password" placeholder="ADMIN_TOKEN" style="flex:1;min-width:200px">
+      <button onclick="useToken()">Use Token</button>
+    </div>
+  </div>
+
+  <div id="authMsg" class="msg"></div>
 </div>
 
-<div id="app">
-  <h1>Sigma Key Admin</h1>
+<div id="panel">
+  <h1>Sigma Key Admin <button class="secondary" style="float:right" onclick="logout()">Logout</button></h1>
+
   <div class="row">
-    <input id="prefix" value="SIGMA" style="width:100px">
-    <input id="expires" value="2099-01-01T00:00:00Z" style="flex:1;min-width:180px">
+    <input id="prefix" value="SIGMA" placeholder="Prefix" style="width:100px">
+    <input id="expires" value="2099-01-01T00:00:00Z" placeholder="Expires ISO" style="flex:1;min-width:180px">
     <input id="count" type="number" value="1" min="1" max="50" style="width:70px">
     <button onclick="genKey()">Generate</button>
-    <button class="secondary" onclick="logout()">Logout</button>
   </div>
+
   <div id="msg" class="msg"></div>
   <table id="tbl">
     <thead><tr><th>Key</th><th>Status</th><th>Expires</th><th>Device</th><th>Created</th><th>Actions</th></tr></thead>
@@ -55,6 +76,14 @@
 const $ = s => document.querySelector(s);
 let adminToken = localStorage.getItem('sigma_admin_token') || '';
 
+function switchTab(t){
+  $('#tabLogin').classList.toggle('active', t==='login');
+  $('#tabToken').classList.toggle('active', t==='token');
+  $('#formLogin').style.display = t==='login' ? 'block' : 'none';
+  $('#formToken').style.display = t==='token' ? 'block' : 'none';
+  $('#authMsg').textContent = '';
+}
+
 async function login(){
   const username = $('#user').value.trim();
   const password = $('#pass').value;
@@ -63,23 +92,43 @@ async function login(){
     body: JSON.stringify({username, password})
   });
   const data = await r.json();
-  if (!data.ok) { $('#loginMsg').textContent = data.error || 'Login failed'; return; }
+  if (!data.ok) { $('#authMsg').textContent = data.error || 'Login failed'; return; }
   adminToken = data.token;
   localStorage.setItem('sigma_admin_token', adminToken);
-  showApp();
+  showPanel();
+}
+
+function useToken(){
+  const t = $('#token').value.trim();
+  if (!t) return $('#authMsg').textContent = 'Enter ADMIN_TOKEN';
+  adminToken = t;
+  localStorage.setItem('sigma_admin_token', adminToken);
+  verifyAndShow();
+}
+
+async function verifyAndShow(){
+  const r = await fetch('/api/keys', {headers:{'X-Admin-Token':adminToken}});
+  if (r.status === 401) {
+    adminToken = '';
+    localStorage.removeItem('sigma_admin_token');
+    $('#authMsg').textContent = 'Invalid ADMIN_TOKEN';
+    return;
+  }
+  showPanel();
+}
+
+function showPanel(){
+  $('#auth').style.display='none';
+  $('#panel').style.display='block';
+  loadKeys();
 }
 
 function logout(){
   adminToken = '';
   localStorage.removeItem('sigma_admin_token');
-  $('#app').style.display='none';
-  $('#login').style.display='block';
-}
-
-function showApp(){
-  $('#login').style.display='none';
-  $('#app').style.display='block';
-  loadKeys();
+  $('#panel').style.display='none';
+  $('#auth').style.display='block';
+  switchTab('login');
 }
 
 async function api(path, opts={}) {
@@ -95,19 +144,20 @@ async function genKey(){
     count: parseInt($('#count').value,10) || 1
   };
   const res = await api('/api/generate-key', {method:'POST', body: JSON.stringify(body)});
-  if (res.error) return $('#msg').textContent = 'Error: ' + res.error;
+  if (res.error) return $('#msg').textContent = 'Error: '+res.error;
   $('#msg').textContent = 'Generated: ' + res.generated.map(g=>g.key).join(', ');
   loadKeys();
 }
 
 async function loadKeys(){
   const res = await api('/api/keys');
-  if (res.error) { $('#msg').textContent = 'Error: ' + res.error; return; }
+  if (res.error) { $('#msg').textContent = 'Error: '+res.error; return; }
   const tb = $('#tbl tbody'); tb.innerHTML='';
-  (res.keys||[]).forEach(k=>{
+  (res.keys||[]).sort((a,b)=> (b.created_at||'').localeCompare(a.created_at||'')).forEach(k=>{
     const tr = document.createElement('tr');
     const status = k.revoked ? 'revoked' : 'active';
-    tr.innerHTML = `<td>${k.key}</td>
+    tr.innerHTML = `
+      <td>${k.key}</td>
       <td><span class="pill ${status}">${status}</span></td>
       <td>${k.expires_at||''}</td>
       <td>${k.android_id||''}</td>
@@ -118,7 +168,7 @@ async function loadKeys(){
       </td>`;
     tb.appendChild(tr);
   });
-  $('#msg').textContent = 'Loaded ' + (res.keys||[]).length + ' keys';
+  $('#msg').textContent = 'Loaded '+(res.keys||[]).length+' keys';
 }
 
 async function toggle(key, revoke){
@@ -132,7 +182,7 @@ async function del(key){
   loadKeys();
 }
 
-if (adminToken) showApp();
+if (adminToken) verifyAndShow();
 </script>
 </body>
 </html>
