@@ -20,22 +20,13 @@
   .msg{margin:8px 0;font-size:13px;color:#93c5fd}
   #panel{display:none}
   .box{border:1px solid #2a2a2a;border-radius:8px;padding:12px;margin-bottom:16px}
-  .tabs{display:flex;gap:8px;margin-bottom:12px}
-  .tab{padding:6px 12px;border:1px solid #333;border-radius:6px;cursor:pointer}
-  .tab.active{background:#2563eb;border-color:#2563eb}
 </style>
 </head>
 <body>
 
 <div id="auth">
-  <h1>Sigma Key Admin</h1>
-
-  <div class="tabs">
-    <div class="tab active" id="tabLogin" onclick="switchTab('login')">Username / Password</div>
-    <div class="tab" id="tabToken" onclick="switchTab('token')">ADMIN_TOKEN</div>
-  </div>
-
-  <div id="formLogin" class="box">
+  <h1>Sigma Admin Login</h1>
+  <div class="box">
     <div class="row">
       <input id="user" placeholder="Username" value="admin" style="flex:1">
     </div>
@@ -44,19 +35,19 @@
       <button onclick="login()">Login</button>
     </div>
   </div>
-
-  <div id="formToken" class="box" style="display:none">
-    <div class="row">
-      <input id="token" type="password" placeholder="ADMIN_TOKEN" style="flex:1;min-width:200px">
-      <button onclick="useToken()">Use Token</button>
-    </div>
-  </div>
-
   <div id="authMsg" class="msg"></div>
 </div>
 
 <div id="panel">
   <h1>Sigma Key Admin <button class="secondary" style="float:right" onclick="logout()">Logout</button></h1>
+
+  <div class="box">
+    <div class="row">
+      <input id="token" type="password" placeholder="ADMIN_TOKEN (for generating keys)" style="flex:1;min-width:200px">
+      <button onclick="saveToken()">Save Token</button>
+    </div>
+    <div id="tokenMsg" class="msg"></div>
+  </div>
 
   <div class="row">
     <input id="prefix" value="SIGMA" placeholder="Prefix" style="width:100px">
@@ -75,14 +66,7 @@
 <script>
 const $ = s => document.querySelector(s);
 let adminToken = localStorage.getItem('sigma_admin_token') || '';
-
-function switchTab(t){
-  $('#tabLogin').classList.toggle('active', t==='login');
-  $('#tabToken').classList.toggle('active', t==='token');
-  $('#formLogin').style.display = t==='login' ? 'block' : 'none';
-  $('#formToken').style.display = t==='token' ? 'block' : 'none';
-  $('#authMsg').textContent = '';
-}
+let loggedIn = sessionStorage.getItem('sigma_logged_in') === '1';
 
 async function login(){
   const username = $('#user').value.trim();
@@ -93,42 +77,30 @@ async function login(){
   });
   const data = await r.json();
   if (!data.ok) { $('#authMsg').textContent = data.error || 'Login failed'; return; }
-  adminToken = data.token;
-  localStorage.setItem('sigma_admin_token', adminToken);
-  showPanel();
-}
-
-function useToken(){
-  const t = $('#token').value.trim();
-  if (!t) return $('#authMsg').textContent = 'Enter ADMIN_TOKEN';
-  adminToken = t;
-  localStorage.setItem('sigma_admin_token', adminToken);
-  verifyAndShow();
-}
-
-async function verifyAndShow(){
-  const r = await fetch('/api/keys', {headers:{'X-Admin-Token':adminToken}});
-  if (r.status === 401) {
-    adminToken = '';
-    localStorage.removeItem('sigma_admin_token');
-    $('#authMsg').textContent = 'Invalid ADMIN_TOKEN';
-    return;
-  }
+  sessionStorage.setItem('sigma_logged_in','1');
+  loggedIn = true;
   showPanel();
 }
 
 function showPanel(){
   $('#auth').style.display='none';
   $('#panel').style.display='block';
-  loadKeys();
+  $('#token').value = adminToken;
+  if (adminToken) loadKeys();
 }
 
 function logout(){
-  adminToken = '';
-  localStorage.removeItem('sigma_admin_token');
+  sessionStorage.removeItem('sigma_logged_in');
+  loggedIn = false;
   $('#panel').style.display='none';
   $('#auth').style.display='block';
-  switchTab('login');
+}
+
+function saveToken(){
+  adminToken = $('#token').value.trim();
+  localStorage.setItem('sigma_admin_token', adminToken);
+  $('#tokenMsg').textContent = adminToken ? 'Token saved' : 'Enter a token';
+  if (adminToken) loadKeys();
 }
 
 async function api(path, opts={}) {
@@ -138,6 +110,7 @@ async function api(path, opts={}) {
 }
 
 async function genKey(){
+  if (!adminToken) { $('#msg').textContent = 'Enter ADMIN_TOKEN above first'; return; }
   const body = {
     prefix: $('#prefix').value.trim() || 'SIGMA',
     expires_at: $('#expires').value.trim() || '2099-01-01T00:00:00Z',
@@ -150,6 +123,7 @@ async function genKey(){
 }
 
 async function loadKeys(){
+  if (!adminToken) { $('#msg').textContent = 'Enter ADMIN_TOKEN above first'; return; }
   const res = await api('/api/keys');
   if (res.error) { $('#msg').textContent = 'Error: '+res.error; return; }
   const tb = $('#tbl tbody'); tb.innerHTML='';
@@ -182,7 +156,7 @@ async function del(key){
   loadKeys();
 }
 
-if (adminToken) verifyAndShow();
+if (loggedIn) showPanel();
 </script>
 </body>
 </html>
