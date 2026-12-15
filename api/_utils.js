@@ -1,6 +1,16 @@
 import { neon } from '@neondatabase/serverless';
 
-const sql = neon(process.env.DATABASE_URL);
+const dbUrl =
+  process.env.DATABASE_URL ||
+  process.env.DATABASE_URL_POSTGRES_URL ||
+  process.env.DATABASE_URL_UNPOOLED ||
+  process.env.DATABASE_URL_DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  Object.entries(process.env).find(([k, v]) =>
+    k.startsWith('DATABASE_URL_') && typeof v === 'string' && v.startsWith('postgres')
+  )?.[1];
+
+const sql = neon(dbUrl);
 
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
