@@ -55,9 +55,10 @@ export default async function handler(req, res) {
     await saveKeyRecord(key, rec);
   }
 
+  const exp = rec.expires_at || '2099-01-01T00:00:00Z';
   return res.status(200).json({
     valid: true,
-    status: 'active',
+    status: 'active — exp ' + exp,
     key_status: 'active',
     success: true,
     authorized: true,
@@ -68,7 +69,8 @@ export default async function handler(req, res) {
     android_id: androidId,
     tier: rec.tier || 'free',
     is_vip: (rec.tier || 'free') === 'vip',
-    expires_at: rec.expires_at || '2099-01-01T00:00:00Z',
-    remaining_ms: remainingMs
+    expires_at: exp,
+    remaining_ms: remainingMs,
+    message: 'Expires: ' + exp
   });
 }
