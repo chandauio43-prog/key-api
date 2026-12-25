@@ -8,7 +8,7 @@
   body{font-family:system-ui,-apple-system,sans-serif;background:#111;color:#eee;margin:0;padding:16px}
   h1{font-size:20px;margin:0 0 12px}
   .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-  input,button{padding:8px 10px;border-radius:6px;border:1px solid #333;background:#1c1c1c;color:#eee;font-size:14px}
+  input,select,button{padding:8px 10px;border-radius:6px;border:1px solid #333;background:#1c1c1c;color:#eee;font-size:14px}
   button{background:#2563eb;border-color:#2563eb;cursor:pointer}
   button.secondary{background:#333;border-color:#444}
   button.danger{background:#b91c1c;border-color:#b91c1c}
@@ -17,6 +17,8 @@
   .pill{padding:2px 6px;border-radius:4px;font-size:11px}
   .active{background:#14532d;color:#86efac}
   .revoked{background:#7f1d1d;color:#fca5a5}
+  .vip{background:#4c1d95;color:#ddd6fe}
+  .free{background:#1f2937;color:#9ca3af}
   .msg{margin:8px 0;font-size:13px;color:#93c5fd}
   #panel{display:none}
   .box{border:1px solid #2a2a2a;border-radius:8px;padding:12px;margin-bottom:16px}
@@ -52,13 +54,17 @@
   <div class="row">
     <input id="prefix" value="SIGMA" placeholder="Prefix" style="width:100px">
     <input id="expires" value="2099-01-01T00:00:00Z" placeholder="Expires ISO" style="flex:1;min-width:180px">
+    <select id="tier" style="width:110px">
+      <option value="vip">vip</option>
+      <option value="free">free</option>
+    </select>
     <input id="count" type="number" value="1" min="1" max="50" style="width:70px">
     <button onclick="genKey()">Generate</button>
   </div>
 
   <div id="msg" class="msg"></div>
   <table id="tbl">
-    <thead><tr><th>Key</th><th>Status</th><th>Expires</th><th>Device</th><th>Created</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Key</th><th>Tier</th><th>Status</th><th>Expires</th><th>Device</th><th>Created</th><th>Actions</th></tr></thead>
     <tbody></tbody>
   </table>
 </div>
@@ -111,14 +117,16 @@ async function api(path, opts={}) {
 
 async function genKey(){
   if (!adminToken) { $('#msg').textContent = 'Enter ADMIN_TOKEN above first'; return; }
+  const tier = $('#tier').value === 'vip' ? 'vip' : 'free';
   const body = {
     prefix: $('#prefix').value.trim() || 'SIGMA',
     expires_at: $('#expires').value.trim() || '2099-01-01T00:00:00Z',
+    tier: tier,
     count: parseInt($('#count').value,10) || 1
   };
   const res = await api('/api/generate-key', {method:'POST', body: JSON.stringify(body)});
   if (res.error) return $('#msg').textContent = 'Error: '+res.error;
-  $('#msg').textContent = 'Generated: ' + res.generated.map(g=>g.key).join(', ');
+  $('#msg').textContent = 'Generated ('+tier+'): ' + res.generated.map(g=>g.key).join(', ');
   loadKeys();
 }
 
@@ -130,19 +138,33 @@ async function loadKeys(){
   (res.keys||[]).sort((a,b)=> (b.created_at||'').localeCompare(a.created_at||'')).forEach(k=>{
     const tr = document.createElement('tr');
     const status = k.revoked ? 'revoked' : 'active';
+    const tier = (k.tier || 'free') === 'vip' ? 'vip' : 'free';
     tr.innerHTML = `
       <td>${k.key}</td>
+      <td><span class="pill ${tier}">${tier}</span></td>
       <td><span class="pill ${status}">${status}</span></td>
       <td>${k.expires_at||''}</td>
       <td>${k.android_id||''}</td>
       <td>${k.created_at||''}</td>
       <td>
+        <button class="secondary" onclick="setTier('${k.key}','${tier==='vip'?'free':'vip'}')">${tier==='vip'?'Make Free':'Make VIP'}</button>
+        <button class="secondary" onclick="resetDev('${k.key}')">Reset Device</button>
         <button class="secondary" onclick="toggle('${k.key}',${k.revoked?0:1})">${k.revoked?'Unrevoke':'Revoke'}</button>
         <button class="danger" onclick="del('${k.key}')">Del</button>
       </td>`;
     tb.appendChild(tr);
   });
   $('#msg').textContent = 'Loaded '+(res.keys||[]).length+' keys';
+}
+
+async function setTier(key, tier){
+  await api('/api/keys', {method:'POST', body: JSON.stringify({action:'set-tier', key, tier})});
+  loadKeys();
+}
+
+async function resetDev(key){
+  await api('/api/keys', {method:'POST', body: JSON.stringify({action:'reset-device', key})});
+  loadKeys();
 }
 
 async function toggle(key, revoke){
