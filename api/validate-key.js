@@ -113,7 +113,34 @@ export default async function handler(req, res) {
     serverStatus: 'ONLINE',
     notice: 'Welcome to Key Management . System online!',
     message: 'Expires: ' + exp,
-    remaining_ms: remainingMs
+    remaining_ms: remainingMs,
+    durationDays: isVip ? 9999 : 0,
+    permanent: false,
+    licensePreview: key.slice(0, 4) + '...' + key.slice(-4),
+    licenseId: key,
+    keyId: key,
+    geoCountry: 'NG',
+    device: { model: null, androidVersion: null, appVersion: null },
+    license: {
+      id: key,
+      keyPreview: key.slice(0, 4) + '...' + key.slice(-4),
+      type: isVip ? 'MASTER' : 'FREE',
+      rawType: isVip ? 'MASTER' : 'FREE',
+      plan: isVip ? 'MASTER' : 'FREE',
+      planDetails: isVip ? 'MASTER · VIP' : 'FREE',
+      status: 'ACTIVE',
+      lifecycle: 'ACTIVE',
+      unlimitedDevices: true,
+      deviceLimit: -1,
+      devicesUsed: 1,
+      expiresAt: exp,
+      remainingDays: isVip ? 9999 : 0,
+      timeLeft: isVip ? 'VIP' : 'FREE',
+      createdBy: { name: 'SARKAR MODZ', role: 'SUPER_ADMIN' },
+      entitlements: isVip
+        ? ['MASTER_ACCESS', 'VIP_ACCESS', 'UNLIMITED_DEVICES']
+        : ['FREE_ACCESS']
+    }
   };
 
   return res.status(200).json(response);
