@@ -17,6 +17,7 @@ export default async function handler(req, res) {
   const modName = body.mod || '';
   const modVersion = body.modVersion || '';
   const entryPoint = body.entryPoint || '';
+  console.log('KG_BODY ' + JSON.stringify(body));
 
   if (!deviceId) {
     return res.status(200).json({
